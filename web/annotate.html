@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人工標註工作台</title>
+<style>
+:root {
+  --bg: #f5f4ef; --surface: #ffffff; --ink: #1c1b19; --ink2: #5b5953; --ink3: #8b8982; --line: #e1dfd7;
+  --accent: #2f5fd0; --accent-bg: #e7eefc;
+  --pos: #1d9e75; --pos-bg: #e1f5ee; --neu: #9a988f; --neu-bg: #eeede8; --neg: #d85a30; --neg-bg: #faece7;
+  --act: #6257c9; --act-bg: #eeedfe; --mark: #ffe58a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161614; --surface: #1f1f1c; --ink: #ecebe6; --ink2: #b3b1a9; --ink3: #85837c; --line: #34332f;
+    --accent: #8fb0ff; --accent-bg: #1e2a44;
+    --pos: #5dcaa5; --pos-bg: #0f3a2e; --neu: #8f8d85; --neu-bg: #2b2a27; --neg: #f0997b; --neg-bg: #45210f;
+    --act: #afa9ec; --act-bg: #2b2756; --mark: #6b5a12;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
+header h1 { font-size: 17px; font-weight: 600; margin: 0; }
+nav button { background: none; border: 0; padding: 6px 10px; font: inherit; color: var(--ink2); cursor: pointer; border-radius: 6px; }
+nav button.on { color: var(--accent); background: var(--accent-bg); }
+header .right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink2); }
+header input { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); width: 130px; }
+header input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+header input.need { outline: 2px solid var(--neg); outline-offset: -1px; }
+a { color: var(--accent); text-decoration: none; }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 60px; }
+.intro { background: var(--accent-bg); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: var(--ink2); margin: 0 0 12px; }
+.intro code { font-size: 12.5px; background: var(--surface); padding: 0 4px; border-radius: 4px; }
+.progress { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink2); margin-bottom: 12px; }
+.progress .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--neu-bg); overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.progress .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; }
+.meta { color: var(--ink3); font-size: 13px; display: flex; gap: 8px; flex-wrap: wrap; }
+.meta b { color: var(--ink2); font-weight: 600; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 4px; font-size: 16px; }
+.query { font-size: 13px; color: var(--ink2); }
+.query b { color: var(--ink); font-size: 16px; }
+.empty { color: var(--ink2); padding: 30px 0; text-align: center; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; position: sticky; top: 12px; }
+.panel summary { font-size: 15px; font-weight: 600; cursor: pointer; }
+.cls { border-left: 4px solid var(--line); padding: 2px 0 2px 10px; margin: 10px 0; font-size: 13.5px; }
+.cls b { font-size: 14px; } .cls .en { color: var(--ink3); font-size: 12px; }
+.rules { margin: 6px 0 0; padding-left: 20px; font-size: 13px; color: var(--ink2); }
+.rules li { margin: 4px 0; }
+.btns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 10px; }
+.btns.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 560px) { .btns { grid-template-columns: repeat(2, minmax(0, 1fr)); } .btns.three { grid-template-columns: minmax(0, 1fr); } }
+.lab { font: inherit; font-size: 16px; font-weight: 600; padding: 14px 8px; border-radius: 10px; border: 2px solid var(--c); background: var(--cbg); color: var(--c); cursor: pointer; line-height: 1.3; }
+.lab small { display: block; font-size: 12px; font-weight: 400; opacity: .85; }
+.lab kbd { font: 12px ui-monospace, Menlo, monospace; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; margin-right: 6px; }
+.lab:hover:not(:disabled) { background: var(--c); color: var(--surface); }
+.lab:disabled, button.ghost:disabled { opacity: .45; cursor: default; }
+.c-admiring { --c: var(--pos); --cbg: var(--pos-bg); } .c-sarcastic { --c: var(--act); --cbg: var(--act-bg); }
+.c-critical { --c: var(--neg); --cbg: var(--neg-bg); } .c-objective { --c: var(--neu); --cbg: var(--neu-bg); }
+.c-r0 { --c: var(--neu); --cbg: var(--neu-bg); } .c-r1 { --c: var(--accent); --cbg: var(--accent-bg); } .c-r2 { --c: var(--pos); --cbg: var(--pos-bg); }
+.tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--ink3); }
+button.ghost { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.grades { font-size: 12.5px; color: var(--ink3); margin: 0 0 8px; }
+.err { display: none; background: var(--neg-bg); color: var(--neg); border: 1px solid var(--neg); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 13.5px; }
+.err.show { display: block; }
+.toast { min-height: 20px; }
+[hidden] { display: none !important; }
+@media (max-width: 560px) { header, main { padding-left: 16px; padding-right: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>人工標註工作台</h1>
+  <nav>
+    <button id="tab-att" class="on">態度標註</button>
+    <button id="tab-rel">相關性判斷</button>
+  </nav>
+  <div class="right">
+    <label>標註者 <input id="who" type="text" maxlength="40" placeholder="你的名字" autocomplete="off"></label>
+    <a href="/">← 回查詢系統</a>
+  </div>
+</header>
+<main>
+  <div id="err" class="err" role="alert"></div>
+
+  <section id="att">
+    <p class="intro">標註存到 <code>data/labels_manual.json</code>。人工標註滿 200 篇後,會取代語言模型的暫代標註,成為分類器訓練與評估的參考答案;要看到效果需執行 <code>python build.py classify</code> 並重新啟動伺服器。</p>
+    <div class="progress"><div class="bar"><i id="att-bar"></i></div><span class="num" id="att-num">– / –</span></div>
+    <div class="cols">
+      <div>
+        <div class="card" id="att-card"><div class="empty">載入中…</div></div>
+        <div class="btns" id="att-btns"></div>
+        <div class="tools">
+          <button class="ghost" id="att-undo" disabled>↶ 復原上一筆 (U)</button>
+          <span class="toast" id="att-toast"></span>
+        </div>
+      </div>
+      <details class="panel" id="guide" open>
+        <summary>判斷準則 Guideline</summary>
+        <div id="guide-body"><p class="empty">載入中…</p></div>
+      </details>
+    </div>
+  </section>
+
+  <section id="rel" hidden>
+    <p class="intro">判斷存到 <code>data/qrels_manual.json</code>,會覆蓋語言模型對同一組(查詢, 文件)的判斷;執行 <code>python build.py eval</code> 後評估結果才會更新。</p>
+    <div class="progress"><div class="bar"><i id="rel-bar"></i></div><span class="num" id="rel-num">– / –</span></div>
+    <div class="card" id="rel-card"><div class="empty">載入中…</div></div>
+    <p class="grades">0 不相關:和資訊需求無關 · 1 部分相關:談到相關主題,但只回應部分需求 · 2 高度相關:直接回應資訊需求</p>
+    <div class="btns three" id="rel-btns"></div>
+    <div class="tools">
+      <button class="ghost" id="rel-undo" disabled>↶ 復原上一筆 (U)</button>
+      <span class="toast" id="rel-toast"></span>
+    </div>
+  </section>
+</main>
+<script>
+// 類別名稱先內建一份(與 ir/attitude.py 相同),準則載入失敗時按鈕仍可用
+let LABELS = ['admiring', 'sarcastic', 'critical', 'objective'];
+let ZH = { admiring: '讚賞', sarcastic: '諷刺', critical: '批評', objective: '客觀' };
+let EN = { admiring: 'Admiring', sarcastic: 'Sarcastic', critical: 'Critical', objective: 'Objective' };
+const GRADES = [[0, '不相關', 'Not relevant'], [1, '部分相關', 'Partially relevant'], [2, '高度相關', 'Highly relevant']];
+const HISTORY_MAX = 20;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// localStorage 在私密視窗可能丟例外,包起來
+function store(k, v) {
+  try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; }
+}
+
+// 兩種模式各自的狀態:目前項目、歷史(供復原)、是否正在存檔
+const S = {
+  att: { item: null, history: [], busy: false, loaded: false, done: 0, total: 0 },
+  rel: { item: null, history: [], busy: false, loaded: false, done: 0, total: 0 },
+};
+let mode = 'att';
+
+async function api(path, body) {
+  let r;
+  try {
+    r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch (e) {
+    throw new Error('無法連線到伺服器,請確認 server.py 正在執行。');
+  }
+  let data = null;
+  try { data = await r.json(); } catch (e) { data = null; }
+  if (!r.ok) {
+    const d = data && data.detail;
+    const msg = typeof d === 'string' ? d : d ? JSON.stringify(d) : r.statusText;
+    throw new Error('HTTP ' + r.status + ':' + (msg || '請求失敗'));
+  }
+  return data;
+}
+
+function showErr(msg) { const e = $('err'); e.textContent = msg ? '⚠ ' + msg : ''; e.className = msg ? 'err show' : 'err'; }
+function toast(m, msg) { $(m + '-toast').textContent = msg || ''; }
+
+function fmtDate(s) {
+  const d = new Date(s);
+  if (!s || isNaN(d)) return String(s || '').slice(0, 16);
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function progress(m) {
+  const st = S[m], pct = st.total ? Math.round(st.done / st.total * 1000) / 10 : 0;
+  $(m + '-bar').style.width = pct + '%';
+  $(m + '-num').textContent = st.done + ' / ' + st.total + '(' + pct + '%)';
+}
+
+// 存檔中或沒有項目時停用按鈕,避免連按兩次標到兩篇
+function sync(m) {
+  const st = S[m];
+  for (const b of document.querySelectorAll('#' + m + '-btns button')) b.disabled = st.busy || !st.item;
+  $(m + '-undo').disabled = st.busy || !st.history.length;
+  progress(m);
+}
+
+// ---- 畫面 ----
+function renderButtons() {
+  $('att-btns').innerHTML = LABELS.map((l, i) =>
+    `<button class="lab c-${esc(l)}" data-v="${esc(l)}"><kbd>${i + 1}</kbd>${esc(ZH[l])}<small>${esc(EN[l])}</small></button>`).join('');
+  $('rel-btns').innerHTML = GRADES.map(([v, zh, en]) =>
+    `<button class="lab c-r${v}" data-v="${v}"><kbd>${v}</kbd>${esc(zh)}<small>${esc(en)}</small></button>`).join('');
+  for (const b of document.querySelectorAll('#att-btns button')) b.addEventListener('click', () => save('att', b.dataset.v));
+  for (const b of document.querySelectorAll('#rel-btns button')) b.addEventListener('click', () => save('rel', Number(b.dataset.v)));
+}
+
+function renderGuide(g) {
+  const cls = LABELS.map(l => {
+    const d = (g.guide && g.guide[l]) || {};
+    return `<div class="cls" style="border-left-color: var(--${{ admiring: 'pos', sarcastic: 'act', critical: 'neg', objective: 'neu' }[l]})">
+      <b>${esc(ZH[l])}</b> <span class="en">${esc(EN[l])}</span><div>${esc(d.zh)}</div><div class="en">${esc(d.en)}</div></div>`;
+  }).join('');
+  const rules = ((g.rules && g.rules.zh) || []).map(r => `<li>${esc(r)}</li>`).join('');
+  $('guide-body').innerHTML = cls + (rules ? `<div style="font-weight:600;font-size:13.5px;margin-top:12px">拿不定時 Tie-break rules</div><ol class="rules">${rules}</ol>` : '');
+}
+
+function renderAtt() {
+  const st = S.att, p = st.item;
+  if (!p) {
+    $('att-card').innerHTML = st.total && st.done >= st.total
+      ? '<div class="empty">✓ 全部 ' + st.total + ' 篇都標完了,辛苦了!<br>記得執行 <code>python build.py classify</code> 並重新啟動伺服器。</div>'
+      : '<div class="empty">目前沒有待標註的貼文。</div>';
+  } else {
+    $('att-card').innerHTML = `<div class="meta"><b>@${esc(p.username)}</b><span>${esc(fmtDate(p.created_at))}</span>
+      ${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">原文 ↗</a>` : ''}<span>#${esc(p.id)}</span></div>
+      <div class="text">${esc(p.text)}</div>`;
+  }
+  sync('att');
+}
+
+function renderRel() {
+  const st = S.rel, it = st.item;
+  if (!it) {
+    $('rel-card').innerHTML = st.total && st.done >= st.total
+      ? '<div class="empty">✓ 全部 ' + st.total + ' 組都判斷完了,辛苦了!<br>記得執行 <code>python build.py eval</code>。</div>'
+      : '<div class="empty">目前沒有待判斷的項目。</div>';
+  } else {
+    $('rel-card').innerHTML = `<div class="query">查詢 <b>${esc(it.query.query)}</b></div>
+      <div class="query">資訊需求:${esc(it.query.need)}</div>
+      <hr style="border:0;border-top:1px dashed var(--line);margin:10px 0">
+      <div class="meta"><span>文件 #${esc(it.doc.id)}</span></div><div class="text">${esc(it.doc.text)}</div>`;
+  }
+  sync('rel');
+}
+
+const render = m => (m === 'att' ? renderAtt() : renderRel());
+
+// ---- 載入與存檔 ----
+async function loadNext(m) {
+  const st = S[m];
+  st.busy = true; sync(m);
+  try {
+    const d = await api(m === 'att' ? '/api/annotate/next?annotator=' + encodeURIComponent(who()) : '/api/judge/next');
+    st.done = d.done; st.total = d.total;
+    st.item = m === 'att' ? d.post : (d.query && d.doc ? { query: d.query, doc: d.doc } : null);
+    st.loaded = true; showErr('');
+  } catch (e) { showErr(e.message); }
+  st.busy = false; render(m);
+}
+
+function who() { return $('who').value.trim(); }
+
+function needName() {
+  if (who()) return false;
+  $('who').classList.add('need'); $('who').focus();
+  showErr('請先在右上角填寫標註者名字,再開始標註。');
+  return true;
+}
+
+// 送出一筆;value 為 null 表示刪除(復原)
+function payload(m, item, value) {
+  return m === 'att' ? { id: item.id, label: value, annotator: who() }
+    : { qid: item.query.id, doc_id: item.doc.id, rel: value };
+}
+
+async function save(m, value) {
+  const st = S[m];
+  if (st.busy || !st.item) return;
+  if (m === 'att' && needName()) return;
+  const item = st.item;
+  st.busy = true; sync(m);
+  try {
+    const d = await api(m === 'att' ? '/api/annotate' : '/api/judge', payload(m, item, value));
+    st.done = d.done; st.total = d.total;
+    st.history.push({ item, value });
+    if (st.history.length > HISTORY_MAX) st.history.shift();
+    toast(m, '已存:' + (m === 'att' ? ZH[value] + ' ' + EN[value] : GRADES[value][1]));
+    showErr('');
+  } catch (e) {
+    showErr(e.message + '(這一筆還沒存,可以再按一次)');
+    st.busy = false; sync(m);
+    return;
+  }
+  st.busy = false;
+  await loadNext(m);
+}
+
+async function undo(m) {
+  const st = S[m];
+  if (st.busy || !st.history.length) return;
+  if (m === 'att' && needName()) return;
+  const last = st.history[st.history.length - 1];
+  st.busy = true; sync(m);
+  try {
+    const d = await api(m === 'att' ? '/api/annotate' : '/api/judge', payload(m, last.item, null));
+    st.history.pop();
+    st.done = d.done; st.total = d.total;
+    st.item = last.item;  // 重新顯示剛才那一筆,讓使用者重標
+    toast(m, '已復原上一筆,請重新判斷。');
+    showErr('');
+  } catch (e) { showErr(e.message + '(復原失敗)'); }
+  st.busy = false; render(m);
+}
+
+// ---- 分頁、名字、鍵盤 ----
+function setMode(m) {
+  mode = m;
+  $('att').hidden = m !== 'att'; $('rel').hidden = m !== 'rel';
+  $('tab-att').className = m === 'att' ? 'on' : ''; $('tab-rel').className = m === 'rel' ? 'on' : '';
+  try { history.replaceState(null, '', m === 'rel' ? '#judge' : '#'); } catch (e) { }
+  if (!S[m].loaded && !S[m].busy) loadNext(m);
+}
+
+document.addEventListener('keydown', e => {
+  const t = e.target, tag = t && t.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  const k = (e.key || '').toLowerCase();
+  if (k === 'u') { e.preventDefault(); undo(mode); return; }
+  if (mode === 'att' && /^[1-4]$/.test(k)) { e.preventDefault(); save('att', LABELS[Number(k) - 1]); }
+  if (mode === 'rel' && /^[0-2]$/.test(k)) { e.preventDefault(); save('rel', Number(k)); }
+});
+
+$('who').value = store('annotator');
+$('who').addEventListener('input', () => { store('annotator', who()); $('who').classList.remove('need'); });
+$('tab-att').addEventListener('click', () => setMode('att'));
+$('tab-rel').addEventListener('click', () => setMode('rel'));
+$('att-undo').addEventListener('click', () => undo('att'));
+$('rel-undo').addEventListener('click', () => undo('rel'));
+
+// 寬螢幕準則一直展開;窄螢幕預設收合,點標題再展開
+const wide = window.matchMedia ? window.matchMedia('(min-width: 861px)') : null;
+if (wide) {
+  $('guide').open = wide.matches;
+  if (wide.addEventListener) wide.addEventListener('change', q => { $('guide').open = q.matches; });
+}
+
+renderButtons();
+api('/api/annotate/guide').then(g => {
+  if (Array.isArray(g.labels) && g.labels.length) { LABELS = g.labels; ZH = g.zh || ZH; EN = g.en || EN; }
+  renderButtons(); renderGuide(g); sync('att'); sync('rel');
+}).catch(e => { $('guide-body').innerHTML = '<p class="empty">準則載入失敗:' + esc(e.message) + '</p>'; });
+setMode(location.hash === '#judge' ? 'rel' : 'att');
+</script>
+</body>
+</html>

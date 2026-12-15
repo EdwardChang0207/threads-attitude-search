@@ -1,0 +1,9 @@
+jieba
+fastapi
+uvicorn[standard]
+numpy
+scipy
+scikit-learn
+pytest
+httpx
+pypinyin

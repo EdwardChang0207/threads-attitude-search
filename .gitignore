@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# 建置產物:由 `python build.py` 從 data/ 重新產生
+index/
+
+# 沒有被程式用到的舊檔與工作檔
+# labels.json 是舊的「樂觀/悲觀」標註,已被四類態度取代
+data/labels.json
+# judge_second.json 是給第二位判斷者的題目單,結果在 qrels_second.json
+data/judge_second.json
+
+# 爬蟲的分片與暫存
+shards/
+*.tmp

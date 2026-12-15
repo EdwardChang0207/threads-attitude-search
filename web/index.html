@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Threads 貼文查詢系統</title>
+<style>
+:root {
+  --bg: #f5f4ef; --surface: #ffffff; --ink: #1c1b19; --ink2: #5b5953; --ink3: #8b8982; --line: #e1dfd7;
+  --accent: #2f5fd0; --accent-bg: #e7eefc;
+  --pos: #1d9e75; --pos-bg: #e1f5ee; --neu: #9a988f; --neu-bg: #eeede8; --neg: #d85a30; --neg-bg: #faece7;
+  --act: #6257c9; --act-bg: #eeedfe; --mark: #ffe58a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161614; --surface: #1f1f1c; --ink: #ecebe6; --ink2: #b3b1a9; --ink3: #85837c; --line: #34332f;
+    --accent: #8fb0ff; --accent-bg: #1e2a44;
+    --pos: #5dcaa5; --pos-bg: #0f3a2e; --neu: #8f8d85; --neu-bg: #2b2a27; --neg: #f0997b; --neg-bg: #45210f;
+    --act: #afa9ec; --act-bg: #2b2756; --mark: #6b5a12;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+header { display: flex; align-items: center; gap: 24px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
+header h1 { font-size: 17px; font-weight: 600; margin: 0; }
+nav button { background: none; border: 0; padding: 6px 10px; font: inherit; color: var(--ink2); cursor: pointer; border-radius: 6px; }
+nav button.on { color: var(--accent); background: var(--accent-bg); }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 60px; }
+.searchbar { display: flex; gap: 8px; flex-wrap: wrap; }
+.searchbar input[type=text] { flex: 1; min-width: 220px; padding: 10px 12px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.searchbar input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+select, button.go { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+button.go { background: var(--ink); color: var(--bg); border-color: var(--ink); cursor: pointer; padding: 10px 18px; }
+.opts { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin-top: 10px; color: var(--ink2); font-size: 13px; }
+.opts label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+.chip { display: inline-block; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink2); font-size: 13px; cursor: pointer; font-family: inherit; }
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.status { margin: 18px 0 10px; color: var(--ink2); font-size: 13px; }
+.status a, .linkish { color: var(--accent); cursor: pointer; text-decoration: none; background: none; border: 0; font: inherit; padding: 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; }
+.meta { color: var(--ink3); font-size: 13px; display: flex; gap: 8px; flex-wrap: wrap; }
+.meta b { color: var(--ink2); font-weight: 600; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 10px; }
+.text.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+.foot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--ink3); }
+.foot .right { margin-left: auto; display: flex; gap: 12px; }
+.badge { padding: 1px 8px; border-radius: 6px; font-size: 12.5px; white-space: nowrap; }
+.b-admiring { background: var(--pos-bg); color: var(--pos); } .b-sarcastic { background: var(--act-bg); color: var(--act); }
+.b-critical { background: var(--neg-bg); color: var(--neg); } .b-objective { background: var(--neu-bg); color: var(--ink2); }
+.st-done { background: var(--pos-bg); color: var(--pos); } .st-partial { background: var(--act-bg); color: var(--act); }
+.st-changed { background: var(--accent-bg); color: var(--accent); } .st-pending { background: var(--neg-bg); color: var(--neg); }
+.chip.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.filters { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.attterms { margin: 4px 0; font-size: 13px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.trend rect { fill: var(--accent); } .trend text { font-size: 10px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; position: sticky; top: 12px; }
+.panel h2 { font-size: 15px; margin: 0 0 2px; }
+.panel h3 { font-size: 13px; font-weight: 600; color: var(--ink2); margin: 16px 0 6px; }
+.note { color: var(--ink3); font-size: 12.5px; margin: 0; }
+.stack { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--neu-bg); }
+.stack span { display: block; height: 100%; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink2); margin-top: 5px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+.row { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 3px 0; }
+.row .name { width: 84px; color: var(--ink2); flex: none; }
+.row .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--neu-bg); overflow: hidden; }
+.row .bar i { display: block; height: 100%; background: var(--accent); }
+.row .num { width: 34px; text-align: right; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.cluster { border-top: 1px solid var(--line); padding: 8px 0; font-size: 13px; }
+.cluster:first-of-type { border-top: 0; }
+.pager { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 14px; color: var(--ink2); font-size: 13px; }
+.pager button { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.pager button:disabled { opacity: .4; cursor: default; }
+.similar { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; font-size: 13px; }
+.similar li { margin: 4px 0; color: var(--ink2); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.metric { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.metric .k { color: var(--ink3); font-size: 12.5px; } .metric .v { font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+section h3 { font-size: 14px; margin: 18px 0 6px; }
+section { margin-top: 26px; } section > h2 { font-size: 16px; margin: 0 0 4px; } section > p { color: var(--ink2); font-size: 13.5px; margin: 0 0 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; } th { color: var(--ink2); font-weight: 600; background: var(--bg); }
+tr:last-child td { border-bottom: 0; } td.best { font-weight: 700; color: var(--pos); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+svg text { fill: var(--ink3); font-size: 11px; }
+.empty { color: var(--ink2); padding: 40px 0; text-align: center; }
+button.ghost { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.assist { min-height: 26px; }
+.fb { border: 1px solid var(--line); background: none; color: var(--ink3); border-radius: 6px; padding: 0 7px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.fb.on-rel { background: var(--pos-bg); color: var(--pos); border-color: var(--pos); }
+.fb.on-non { background: var(--neg-bg); color: var(--neg); border-color: var(--neg); }
+.fbbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: var(--accent-bg); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
+.rag { border-left: 3px solid var(--accent); }
+.rag .answer { white-space: pre-wrap; margin: 6px 0 10px; }
+.rag ol { margin: 6px 0 0; padding-left: 22px; font-size: 13px; color: var(--ink2); }
+.rag li.cited { color: var(--ink); }
+.rag sup, .cite { color: var(--accent); font-weight: 600; }
+details { font-size: 13px; color: var(--ink2); margin-top: 8px; } details pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); padding: 10px; border-radius: 8px; font-size: 12px; }
+td.wrap, th.wrap { text-align: left; white-space: normal; } td.miss { color: var(--ink3); }
+header { flex-wrap: wrap; row-gap: 8px; }
+.lang { margin-left: auto; display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.lang button { background: none; border: 0; padding: 5px 11px; font: inherit; font-size: 13px; color: var(--ink2); cursor: pointer; }
+.lang button.on { background: var(--accent-bg); color: var(--accent); }
+:root[lang=en] .row .name { width: 112px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 data-i18n="title"></h1>
+  <nav>
+    <button id="tab-search" class="on" data-i18n="tabSearch"></button>
+    <button id="tab-stats" data-i18n="tabStats"></button>
+  </nav>
+  <div class="lang" role="group" aria-label="語言 / Language">
+    <button data-lang="zh" lang="zh-Hant">中文</button>
+    <button data-lang="en" lang="en">English</button>
+  </div>
+</header>
+<main>
+  <div id="view-search">
+    <form class="searchbar" id="form">
+      <input type="text" id="q" autocomplete="off" data-i18n-placeholder="placeholder" data-i18n-aria-label="ariaQuery">
+      <select id="model" data-i18n-aria-label="ariaModel">
+        <option value="bm25" data-i18n="m_bm25"></option>
+        <option value="tfidf" data-i18n="m_tfidf"></option>
+        <option value="lm" data-i18n="m_lm"></option>
+        <option value="bim" data-i18n="m_bim"></option>
+        <option value="lsi" data-i18n="m_lsi"></option>
+        <option value="dense" data-i18n="m_dense"></option>
+        <option value="hybrid" data-i18n="m_hybrid"></option>
+        <option value="desm" data-i18n="m_desm"></option>
+        <option value="boolean" data-i18n="m_boolean"></option>
+      </select>
+      <button class="go" type="submit" data-i18n="go"></button>
+      <button class="ghost" type="button" id="ask" data-i18n="ask" data-i18n-title="askTitle"></button>
+    </form>
+    <div class="opts assist" id="assist"></div>
+    <div class="opts">
+      <label><input type="checkbox" id="popularity"> <span data-i18n="optPopularity"></span></label>
+      <label><input type="checkbox" id="expand"> <span data-i18n="optExpand"></span></label>
+      <label data-i18n-title="fastTitle"><input type="checkbox" id="fast"> <span data-i18n="optFast"></span></label>
+      <span data-i18n="syntax"></span>
+    </div>
+    <div class="opts" id="examples"></div>
+    <div class="status" id="status"></div>
+    <div id="rag"></div>
+    <div class="cols">
+      <div id="results"><div class="empty" data-i18n="emptyStart"></div></div>
+      <aside id="analysis"></aside>
+    </div>
+  </div>
+  <div id="view-stats" hidden></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = (n, total) => total ? Math.round(n / total * 100) : 0;
+const EXAMPLES = ['壽司郎 推薦', '好市多 AND 黑五', '"選前之夜"', '麥當勞 OR 肯德基', '演唱*', '台南 美食 NOT 牛肉湯', '演唱會 /5 門票', '壽司朗', '黃仁勳'];
+const SPARSE = ['bm25', 'tfidf', 'lm', 'bim'];
+// 四類態度(代碼和後端 ir/attitude.LABELS 一致,顯示名稱走 name('labels', …))
+const ATT = ['admiring', 'sarcastic', 'critical', 'objective'];
+const COLORS = {admiring: 'var(--pos)', sarcastic: 'var(--act)', critical: 'var(--neg)', objective: 'var(--neu)'};
+
+// ---------------------------------------------------------------- 介面文字(中文 / English)
+// 字串或函式;後端回傳的代碼(態度類別、模型名稱、提案狀態…)用下面的對照表換成顯示文字。
+const I18N = {
+  zh: {
+    title: 'Threads 貼文查詢系統', tabSearch: '搜尋', tabStats: '系統資訊',
+    placeholder: '例如:壽司郎 推薦', ariaQuery: '查詢', ariaModel: '排序模型',
+    m_bm25: 'BM25', m_tfidf: 'TF-IDF 向量空間', m_lm: '語言模型', m_bim: 'BIM 二元獨立', m_lsi: 'LSI 語意',
+    m_dense: '詞向量(稠密檢索)', m_hybrid: '混合檢索(BM25 + 詞向量)', m_desm: 'BM25 + 詞向量重排', m_boolean: '布林(不排序)',
+    go: '搜尋', ask: 'AI 摘要回答', askTitle: '檢索增強生成:用找到的貼文當依據,請語言模型回答',
+    optPopularity: '熱度加權', optExpand: '查詢擴展(擬相關回饋)', optFast: '冠軍串列(近似前 K)',
+    fastTitle: '只對每個查詢詞 tf 最高的幾篇計分,比較快但可能漏掉結果',
+    syntax: '語法:AND、OR、NOT、"片語"、萬用字元 *、鄰近 A /5 B、author:帳號、topic:主題、#標籤、態度:批評',
+    examples: '範例:', emptyStart: '輸入關鍵字開始查詢,或點上面的範例。', sep: '、',
+    searching: '查詢中…', searchFailed: '查詢失敗,請確認伺服器是否在執行。',
+    found: (n, ms) => `找到 ${n} 篇・${ms} 毫秒`, isBoolean: '・布林查詢',
+    fastScored: n => `・冠軍串列:只對 ${n} 篇計分`,
+    notes: {emb_fallback: '查詢詞不在詞向量的詞彙表裡,這次改用 BM25。'},
+    didYouMean: '你是不是要找:', asPhrase: list => `詞典裡沒有「${list}」,所以當成片語查:各個字要連在一起出現。`, alsoCompounds: '也比對複合詞:', expFeedback: '依你的回饋加入的詞:', expPrf: '回饋擴展詞:',
+    relatedTerms: '相關詞(詞向量):', noResults: '沒有符合的貼文。試試別的關鍵字,或改用 OR 放寬條件。',
+    prev: '上一頁', next: '下一頁', pageOf: (p, n) => `第 ${p} / ${n} 頁`,
+    topic: '主題:', showMore: '顯示全文', engagement: (l, r, p) => `讚 ${l}・回覆 ${r}・轉發 ${p}`, score: '分數',
+    rel: '相關', nonrel: '不相關', relTitle: '標為相關', nonrelTitle: '標為不相關', similar: '找相似貼文', original: '原文',
+    srcManual: '人工標註', srcSilver: '語言模型暫代標註,待人工標註取代', srcModel: p => `分類器預測,信心 ${p}%`,
+    filtered: (label, n, all) => `只看「${label}」:${n} 篇,不篩選時有 ${all} 篇。`, clearFilter: '取消篩選',
+    tagFilter: '標籤篩選:', emojiFilter: '表情符號篩選:',
+    aTitle: '查詢結果分析', scopeTop: (n, total) => `依排名前 ${n} 篇統計(共 ${total} 篇)`, scopeAll: n => `依全部 ${n} 篇統計`,
+    aAttitude: '態度分布', aFilterNote: '點下面的類別,只看那一類的貼文:', fAll: '全部', fChip: (label, n) => `${label} ${n}`,
+    aAttTerms: '各態度的代表詞', aAttTermsNote: '每一類和整批結果相比特別常用的詞(TF-IDF),點了會加進查詢。', aAttTermsNone: '篇數太少',
+    aTrend: '發文量趨勢', trendNote: (from, to) => `${from} 至 ${to} 每天的篇數(語料最新一天往前 30 天)。`,
+    trendMax: n => `最多 ${n} 篇`, trendOlder: n => `另有 ${n} 篇早於這段期間,沒有畫進圖裡。`, trendAria: '最近 30 天每天的發文量',
+    aNoLabels: '這批結果沒有態度標記(還沒產生 index/predictions.json)。', aClusters: '結果分群(K-means)', nPosts: n => `${n} 篇`,
+    aTerms: '常見關鍵詞', aTimeline: '發布時間', aTopics: '主題', aEngagement: '互動',
+    medians: (l, r) => `按讚中位數 ${l}・回覆中位數 ${r}`, legendItem: (name, p, n) => `${name} ${p}%(${n})`,
+    fbMarked: (n, m) => `已標 ${n} 篇相關、${m} 篇不相關`, fbApplied: '(目前的排序已套用)', fbRerank: '依回饋重新排序(Rocchio)',
+    fbNeedOne: '至少標一篇相關才能重排', fbSparseOnly: '相關回饋只支援 BM25、TF-IDF、語言模型、BIM', fbClear: '清除',
+    complete: '補完:', followedBy: '接著常見:',
+    ragTitle: 'AI 摘要回答', ragLoading: '正在檢索並請語言模型回答…', ragFailed: '無法取得回答,請確認伺服器是否在執行。',
+    ragNoPassages: '沒有找到可以當依據的貼文。', ragMeta: (model, n) => `${model}・依據下列 ${n} 篇貼文(混合檢索)`,
+    ragBaseline: '對照:不給貼文時同一個模型的回答', ragPrompt: '送給語言模型的提示',
+    ragNoLlm: '這台電腦沒有偵測到可用的語言模型(Ollama 沒有在執行,或還沒下載模型),所以沒有產生回答。下面是檢索器找到、原本要交給模型的貼文。',
+    ragLlmFailed: err => `語言模型呼叫失敗(${err})。`,
+    simLoading: '尋找中…', simNone: '找不到相似貼文。', simTerms: '用詞相近(TF-IDF 餘弦)', simLsi: '語意相近(LSI)', simScore: '相似度',
+    loading: '載入中…', withPct: (v, p) => `${v}(${p}%)`, termCount: (w, n) => `${w}(${n})`,
+    sCorpus: '語料與索引',
+    sCorpusDesc: (from, to, blocks, size) => `${from} 至 ${to} 的 Threads 貼文。索引以 SPIMI 分 ${blocks} 個區塊(每塊 ${size} 篇)建置後合併,postings 含位置資訊並用可變位元組編碼壓縮。`,
+    mDocs: '文件數', mTerms: '詞項數', mPostings: 'postings', mTokens: '詞數總計', mAvgdl: '平均文件長度', tokensUnit: n => `${n} 詞`,
+    mKgrams: 'k-gram 數', mRaw: '未壓縮', mVb: p => `VB 壓縮後(${p}%)`,
+    sZipf: '詞頻分布', sZipfDesc: '左:Zipf 定律,詞頻對排名(雙對數)接近直線。右:Heaps 定律,詞彙量隨語料增長。',
+    xRank: '詞頻排名(對數)', yFreq: '詞頻', xTokens: '已處理詞數', yVocab: '詞彙量', versus: (x, y) => `${x} 對 ${y}`,
+    topContent: '最常見的實詞:',
+    sCompress: '壓縮方式比較',
+    sCompressDesc: '同一份 postings 用兩種編碼的大小,以及詞典四種存法的大小(算法同課本表 5.2,每個詞另含 8 位元組的 df 與指標)。實際存檔用可變位元組編碼。',
+    thPostings: 'postings', thSize: '大小', cFixedInt: '每個整數 4 位元組', cVb: '可變位元組(VB)', cGamma: 'gamma 編碼',
+    thDict: '詞典', cFixed: '固定寬度 24 位元組', cString: '接成一個長字串', cBlocked: '加上分塊(k = 4)', cFront: '再加前置編碼',
+    sSpeed: '查詢處理的加速',
+    sSpeedDesc: '跳躍指標:每 √L 個位置放一個指標,交集時目標還在後面就整段跳過。下面是比較次數的變化:兩個串列長度相近時幾乎跳不到,一長一短時才省得多;這份語料最長的串列也只有一千多筆,所以效果有限。',
+    mCommon: '常見詞兩兩交集', mMixed: '常見詞對少見詞', cut: (a, b, p) => `${a} → ${b}(少 ${p}%)`,
+    champDesc: (r, fast, full, overlap) => `冠軍串列(每個詞只留 tf 最高的 ${r} 篇)加上索引刪減:20 個測試查詢平均只對 ${fast} 篇計分(完整計分是 ${full} 篇),前 10 名和完整計分的重疊率 ${overlap}%。`,
+    sEval: '檢索評估',
+    sEvalDesc: (nq, nj, nr) => `${nq} 個測試查詢,以 pooling(每種設定各取前 10 名)收集 ${nj} 筆相關性判斷(由語言模型依每個查詢的資訊需求判斷),其中 ${nr} 筆相關。沒被判斷過的文件視為不相關;MAP 只以文件池內找到的相關文件為分母,所以絕對數字偏樂觀,適合用來比較模型之間的高低。`,
+    thSetting: '模型',
+    prDesc: '左圖是 11 點內插精確率:在召回率 0、0.1、…、1 各取「該召回率以後能達到的最高精確率」,再對所有查詢平均。曲線越靠右上越好。',
+    kappaDesc: (n, agree, k) => `判斷一致性:第二位判斷者(同樣是語言模型,獨立作業)重新判斷了 ${n} 筆,兩者一致率 ${agree}%,kappa ${k}(0.8 以上算一致性良好,0.67 到 0.8 尚可)。兩位判斷者是同一種模型,這個數字會比找兩個人來判斷時高。`,
+    xRecall: '召回率', yPrecision: '精確率', prAria: '各模型的精確率對召回率曲線',
+    sNgram: 'N-gram 語言模型',
+    sNgramDesc: (tr, te) => `用 ${tr} 篇訓練、${te} 篇沒看過的貼文算困惑度(越低越好)。bigram 只做加一平滑反而比 unigram 差,因為詞彙量大、多數 bigram 沒出現過,機率被平均分掉;和 unigram 做線性內插才有改善。搜尋框的「接著常見」建議用的就是 bigram。`,
+    thModel: '模型', thPerplexity: '困惑度', ppName: n => n,
+    sEmb: '詞向量',
+    sEmbDesc: (n, dim) => `自行實作的 word2vec(skip-gram 加 negative sampling),在這份語料上訓練出 ${n} 個詞、${dim} 維的向量。語料只有二十多萬詞,向量品質有限,適合拿來補字面比對的不足,不適合單獨排序。下面是幾個常見詞在向量空間裡最近的詞。`,
+    thTerm: '詞', thNearest: '最相近的詞',
+    llmOn: m => `RAG 的生成端:已連上本機 Ollama,使用模型 ${m}。`,
+    llmOff: 'RAG 的生成端:沒有偵測到本機的 Ollama,「AI 摘要回答」目前只會顯示檢索到的貼文與提示。',
+    sAtt: '態度分類',
+    attRefSilver: (ns, nm, min) => `目前的參考答案是 ${ns} 篇由語言模型暫代的標註;人工標註只有 ${nm} 篇,還不到 ${min} 篇的門檻。下面的數字都是暫時的,人工標註滿 ${min} 篇後會改用人工標註重新計算。`,
+    attRefManual: (nm, min) => `參考答案是 ${nm} 篇人工標註(已達到 ${min} 篇的門檻)。`,
+    attDist: d => `參考答案的類別分布:${d}。`,
+    attCv: best => `監督式模型以 5 折交叉驗證評估;全語料沒有標註的貼文由表現最好的 ${best} 預測。`,
+    llmRow: (m, n) => `語言模型零樣本(${m},${n} 篇)`, nbSubsetRow: n => `Naive Bayes(同一批 ${n} 篇)`,
+    llmFullNote: '語言模型零樣本和監督式模型用的是同一批貼文。監督式模型的數字來自交叉驗證;語言模型沒有看過任何標好的例子。', llmNote: n => `語言模型零樣本只在它已經標過的 ${n} 篇上計分;要公平比較,請看同一批貼文上的 Naive Bayes 那一列。`,
+    llmMissing: '語言模型零樣本的結果還沒產生,目前只能比較監督式模型。',
+    attPerClass: '各類別的精確率、召回率與 F1', thClass: '類別', thSupport: '篇數',
+    nbOnSubset: 'Naive Bayes(同一批貼文)', nbCv: 'Naive Bayes(5 折交叉驗證)', llmShort: '語言模型零樣本',
+    colNb: 'NB', colLlm: '語言模型',
+    pcNote: (nb, llm) => `NB 欄是 ${nb}` + (llm ? `,語言模型欄是${llm}。` : '。'),
+    thAccuracy: '準確率', confusionNote: who => `${who} 的混淆矩陣(列:參考答案,欄:預測)`, featuresNote: '各類別的代表特徵(Naive Bayes)',
+    attErrors: '判錯的諷刺貼文', attErrorsDesc: '參考答案是「諷刺」,但 Naive Bayes 或語言模型判錯的例子。',
+    thText: '內文', thGold: '參考答案', thNb: 'Naive Bayes', thLlm: '語言模型',
+    attCorpus: '全語料的態度分布', attSources: (m, s, p) => `其中 ${m} 篇是人工標註,${s} 篇是語言模型暫代標註,${p} 篇是分類器預測。`,
+    annotTitle: '人工標註進度', annotAtt: '態度標註', annotRel: '相關性判斷', progress: (d, t) => `${d} / ${t}`, annotLink: '前往標註頁面',
+    sFields: 'hashtag 與表情符號',
+    sFieldsDesc: 'hashtag 和表情符號從內文分開,各自建成欄位。搜尋時可以直接輸入 #標籤 或表情符號,當作篩選條件。',
+    mTags: '不同的 hashtag', mTagPosts: '含 hashtag 的貼文', mEmoji: '不同的表情符號', mEmojiPosts: '含表情符號的貼文', mUserdict: '自訂詞典的詞數',
+    topTags: '最常見的 hashtag:', topEmoji: '最常見的表情符號:',
+    sProposal: '專題提案對照', sProposalDesc: '提案裡承諾的每一項,和系統目前的做法。',
+    thItem: '項目', thPromised: '提案內容', thNow: '目前做法', thStatus: '狀態',
+    labels: {admiring: '讚賞', sarcastic: '諷刺', critical: '批評', objective: '客觀'},
+    statusNames: {done: '完成', partial: '部分完成', changed: '做法調整', pending: '等待人工作業'},
+    sLsi: '潛在語意索引',
+    sLsiDesc: (docs, terms, k, sv) => `對 ${docs} × ${terms} 的 TF-IDF 矩陣做截斷 SVD,保留 ${k} 維。最大的奇異值:${sv}`,
+    sCourse: '課程單元對應', sCourseDesc: '依 iStudy 上的教材逐單元核對:每個單元在系統裡做了什麼、沒做什麼。',
+    thUnit: '單元', thWhen: '上課日', thDone: '系統裡的實作', thWhere: '程式', thMissing: '沒有做',
+  },
+  en: {
+    title: 'Threads Post Search', tabSearch: 'Search', tabStats: 'System info',
+    placeholder: 'Try: 壽司郎 推薦 (the posts are in Chinese)', ariaQuery: 'Query', ariaModel: 'Ranking model',
+    m_bm25: 'BM25', m_tfidf: 'TF-IDF vector space', m_lm: 'Language model', m_bim: 'BIM (binary independence)', m_lsi: 'LSI (latent semantic)',
+    m_dense: 'Word embeddings (dense)', m_hybrid: 'Hybrid (BM25 + embeddings)', m_desm: 'BM25 + embedding rerank', m_boolean: 'Boolean (unranked)',
+    go: 'Search', ask: 'AI answer', askTitle: 'Retrieval-augmented generation: a language model answers using the retrieved posts as evidence',
+    optPopularity: 'Popularity boost', optExpand: 'Query expansion (pseudo-relevance feedback)', optFast: 'Champion lists (approximate top-K)',
+    fastTitle: 'Scores only the posts with the highest tf for each query term: faster, but may miss results',
+    syntax: 'Syntax: AND, OR, NOT, "phrase", wildcard *, proximity A /5 B, author:name, topic:name, #tag, attitude:critical',
+    examples: 'Examples: ', emptyStart: 'Type a query to start, or click an example above.', sep: ', ',
+    searching: 'Searching…', searchFailed: 'Search failed. Check that the server is running.',
+    found: (n, ms) => `${n} posts found · ${ms} ms`, isBoolean: ' · Boolean query',
+    fastScored: n => ` · champion lists: only ${n} posts scored`,
+    notes: {emb_fallback: 'None of the query terms are in the embedding vocabulary, so BM25 was used instead.'},
+    didYouMean: 'Did you mean: ', asPhrase: list => `"${list}" is not in the dictionary, so it is matched as a phrase: the characters must appear together.`, alsoCompounds: 'Also matching compounds: ', expFeedback: 'Terms added from your feedback: ', expPrf: 'Expansion terms: ',
+    relatedTerms: 'Related terms (embeddings): ', noResults: 'No matching posts. Try other keywords, or use OR to broaden the query.',
+    prev: 'Previous', next: 'Next', pageOf: (p, n) => `Page ${p} of ${n}`,
+    topic: 'Topic: ', showMore: 'Show full post', engagement: (l, r, p) => `${l} likes · ${r} replies · ${p} reposts`, score: 'Score',
+    rel: 'Relevant', nonrel: 'Not relevant', relTitle: 'Mark as relevant', nonrelTitle: 'Mark as not relevant', similar: 'Similar posts', original: 'Original',
+    srcManual: 'Labeled by hand', srcSilver: 'Interim label from a language model, to be replaced by manual annotation', srcModel: p => `Classifier prediction, confidence ${p}%`,
+    filtered: (label, n, all) => `Showing only "${label}": ${n} posts (${all} without the filter).`, clearFilter: 'Clear filter',
+    tagFilter: 'Hashtag filter: ', emojiFilter: 'Emoji filter: ',
+    aTitle: 'Result analysis', scopeTop: (n, total) => `Based on the top ${n} of ${total} posts`, scopeAll: n => `Based on all ${n} posts`,
+    aAttitude: 'Attitude', aFilterNote: 'Click a class to show only those posts:', fAll: 'All', fChip: (label, n) => `${label} ${n}`,
+    aAttTerms: 'Representative terms by attitude', aAttTermsNote: 'Terms used noticeably more in each class than in the results as a whole (TF-IDF). Click one to add it to the query.', aAttTermsNone: 'too few posts',
+    aTrend: 'Post volume', trendNote: (from, to) => `Posts per day from ${from} to ${to} (the 30 days up to the newest post in the corpus).`,
+    trendMax: n => `max ${n}`, trendOlder: n => `${n} more posts are older than this window and are not shown.`, trendAria: 'Posts per day over the last 30 days',
+    aNoLabels: 'These results have no attitude labels (index/predictions.json has not been built).', aClusters: 'Result clusters (K-means)', nPosts: n => `${n} posts`,
+    aTerms: 'Frequent terms', aTimeline: 'Posted', aTopics: 'Topics', aEngagement: 'Engagement',
+    medians: (l, r) => `Median likes ${l} · median replies ${r}`, legendItem: (name, p, n) => `${name} ${p}% (${n})`,
+    fbMarked: (n, m) => `${n} marked relevant, ${m} not relevant`, fbApplied: ' (applied to the current ranking)', fbRerank: 'Re-rank with feedback (Rocchio)',
+    fbNeedOne: 'Mark at least one post as relevant to re-rank', fbSparseOnly: 'Relevance feedback works only with BM25, TF-IDF, the language model, and BIM', fbClear: 'Clear',
+    complete: 'Complete: ', followedBy: 'Often followed by: ',
+    ragTitle: 'AI answer', ragLoading: 'Retrieving posts and asking the language model…', ragFailed: 'Could not get an answer. Check that the server is running.',
+    ragNoPassages: 'No posts were found to ground an answer.', ragMeta: (model, n) => `${model} · grounded on the ${n} posts below (hybrid retrieval)`,
+    ragBaseline: 'Comparison: the same model without the posts', ragPrompt: 'Prompt sent to the language model',
+    ragNoLlm: 'No language model was detected on this computer (Ollama is not running, or no model has been downloaded), so no answer was generated. Below are the posts the retriever found and would have passed to the model.',
+    ragLlmFailed: err => `The language model call failed (${err}).`,
+    simLoading: 'Searching…', simNone: 'No similar posts found.', simTerms: 'Similar wording (TF-IDF cosine)', simLsi: 'Similar meaning (LSI)', simScore: 'similarity',
+    loading: 'Loading…', withPct: (v, p) => `${v} (${p}%)`, termCount: (w, n) => `${w} (${n})`,
+    sCorpus: 'Corpus and index',
+    sCorpusDesc: (from, to, blocks, size) => `Threads posts from ${from} to ${to}. The index is built with SPIMI in ${blocks} blocks (${size} posts each) and then merged. Postings store positions and are compressed with variable-byte encoding.`,
+    mDocs: 'Documents', mTerms: 'Terms', mPostings: 'Postings', mTokens: 'Total tokens', mAvgdl: 'Avg. document length', tokensUnit: n => `${n} tokens`,
+    mKgrams: 'k-grams', mRaw: 'Uncompressed', mVb: p => `VB-compressed (${p}%)`,
+    sZipf: 'Term frequency distribution', sZipfDesc: "Left: Zipf's law. Frequency against rank is close to a straight line on log-log axes. Right: Heaps' law. The vocabulary grows with the size of the corpus.",
+    xRank: 'Frequency rank (log)', yFreq: 'Frequency', xTokens: 'Tokens processed', yVocab: 'Vocabulary size', versus: (x, y) => `${y} against ${x}`,
+    topContent: 'Most frequent content words: ',
+    sCompress: 'Compression comparison',
+    sCompressDesc: "Size of the same postings under two encodings, and of the dictionary under four storage schemes (computed as in the textbook's Table 5.2; each term also carries 8 bytes for df and a postings pointer). The index on disk uses variable-byte encoding.",
+    thPostings: 'Postings', thSize: 'Size', cFixedInt: '4 bytes per integer', cVb: 'Variable byte (VB)', cGamma: 'Gamma code',
+    thDict: 'Dictionary', cFixed: 'Fixed width (24 bytes)', cString: 'Dictionary as a string', cBlocked: 'With blocking (k = 4)', cFront: 'With front coding',
+    sSpeed: 'Query processing speed-ups',
+    sSpeedDesc: 'Skip pointers: one pointer every √L positions lets an intersection jump over a whole stretch when the target is further ahead. The numbers below are comparison counts. Lists of similar length rarely get to skip; the saving comes when one list is long and the other short. The longest list in this corpus has only about a thousand postings, so the effect is modest.',
+    mCommon: 'Common × common terms', mMixed: 'Common × rare terms', cut: (a, b, p) => `${a} → ${b} (${p}% fewer)`,
+    champDesc: (r, fast, full, overlap) => `Champion lists (the ${r} posts with the highest tf per term) plus index elimination: across the 20 test queries, ${fast} posts are scored on average (${full} with full scoring), and the top 10 overlaps the full-scoring top 10 by ${overlap}%.`,
+    sEval: 'Retrieval evaluation',
+    sEvalDesc: (nq, nj, nr) => `${nq} test queries. Pooling (the top 10 of every setting) collected ${nj} relevance judgments, made by a language model against each query's information need; ${nr} are relevant. Unjudged documents count as non-relevant. MAP uses only the relevant documents found in the pool as its denominator, so absolute values are optimistic; use them to compare settings.`,
+    thSetting: 'Setting',
+    prDesc: 'The chart shows 11-point interpolated precision: at recall 0, 0.1, …, 1, take the highest precision reached at that recall or beyond, then average over all queries. Curves closer to the top right are better.',
+    kappaDesc: (n, agree, k) => `Judge agreement: a second judge (also a language model, working independently) re-judged ${n} pairs. Agreement is ${agree}% and kappa is ${k} (above 0.8 is good agreement; 0.67 to 0.8 is fair). Both judges are the same kind of model, so this figure is higher than two human judges would produce.`,
+    xRecall: 'Recall', yPrecision: 'Precision', prAria: 'Precision-recall curves for each model',
+    sNgram: 'N-gram language model',
+    sNgramDesc: (tr, te) => `Trained on ${tr} posts; perplexity is measured on ${te} unseen posts (lower is better). A bigram model with add-one smoothing is worse than the unigram model: the vocabulary is large and most bigrams never occur, so the probability mass is spread too thin. Linear interpolation with the unigram model is what improves it. The "Often followed by" suggestions under the search box use the bigram model.`,
+    thModel: 'Model', thPerplexity: 'Perplexity',
+    ppName: n => n.replace('unigram', 'Unigram').replace('bigram', 'Bigram').replace('(加一平滑)', ' (add-one smoothing)').replace('(內插 ', ' (interpolated, ').replace(')', ')'),
+    sEmb: 'Word embeddings',
+    sEmbDesc: (n, dim) => `A word2vec model implemented from scratch (skip-gram with negative sampling), trained on this corpus: ${n} terms, ${dim} dimensions. The corpus has only about 200,000 tokens, so vector quality is limited. The vectors help where exact word matching falls short, but they are not good enough to rank on their own. Below are the nearest terms to a few frequent words.`,
+    thTerm: 'Term', thNearest: 'Nearest terms',
+    llmOn: m => `RAG generator: connected to local Ollama, using ${m}.`,
+    llmOff: 'RAG generator: no local Ollama detected. "AI answer" currently shows only the retrieved posts and the prompt.',
+    sAtt: 'Attitude classification',
+    attRefSilver: (ns, nm, min) => `The reference labels are currently ${ns} interim labels from a language model; there are only ${nm} manual labels, short of the ${min} needed. All numbers below are provisional and will be recomputed on manual labels once ${min} posts have been labeled by hand.`,
+    attRefManual: (nm, min) => `The reference labels are ${nm} manual labels (the threshold of ${min} has been reached).`,
+    attDist: d => `Class distribution of the reference labels: ${d}.`,
+    attCv: best => `Supervised models are evaluated with 5-fold cross-validation; posts without a label are predicted by the best one, ${best}.`,
+    llmRow: (m, n) => `LLM zero-shot (${m}, ${n} posts)`, nbSubsetRow: n => `Naive Bayes (same ${n} posts)`,
+    llmFullNote: 'The zero-shot language model and the supervised models are scored on the same posts. The supervised figures come from cross-validation; the language model was given no labeled examples.', llmNote: n => `The LLM zero-shot classifier is scored only on the ${n} posts it has labeled so far; for a like-for-like comparison, use the Naive Bayes row on the same posts.`,
+    llmMissing: 'LLM zero-shot results are not available yet, so only the supervised models are compared.',
+    attPerClass: 'Precision, recall and F1 per class', thClass: 'Class', thSupport: 'Posts',
+    nbOnSubset: 'Naive Bayes (same posts)', nbCv: 'Naive Bayes (5-fold cross-validation)', llmShort: 'LLM zero-shot',
+    colNb: 'NB', colLlm: 'LLM',
+    pcNote: (nb, llm) => `NB columns: ${nb}` + (llm ? `; LLM columns: ${llm}.` : '.'),
+    thAccuracy: 'Accuracy', confusionNote: who => `Confusion matrix for ${who} (rows: reference, columns: predicted)`, featuresNote: 'Most indicative features per class (Naive Bayes)',
+    attErrors: 'Misclassified sarcastic posts', attErrorsDesc: 'Posts whose reference label is "sarcastic" but which Naive Bayes or the LLM got wrong.',
+    thText: 'Text', thGold: 'Reference', thNb: 'Naive Bayes', thLlm: 'LLM',
+    attCorpus: 'Attitude across the corpus', attSources: (m, s, p) => `${m} posts are labeled by hand, ${s} carry interim language-model labels, and ${p} are classifier predictions.`,
+    annotTitle: 'Manual annotation progress', annotAtt: 'Attitude labels', annotRel: 'Relevance judgments', progress: (d, t) => `${d} / ${t}`, annotLink: 'Open the annotation page',
+    sFields: 'Hashtags and emoji',
+    sFieldsDesc: 'Hashtags and emoji are taken out of the body text and indexed as separate fields. Type a #tag or an emoji in the search box to use it as a filter.',
+    mTags: 'Distinct hashtags', mTagPosts: 'Posts with hashtags', mEmoji: 'Distinct emoji', mEmojiPosts: 'Posts with emoji', mUserdict: 'Curated dictionary words',
+    topTags: 'Most frequent hashtags: ', topEmoji: 'Most frequent emoji: ',
+    sProposal: 'Proposal mapping', sProposalDesc: 'Each item promised in the project proposal, and what the system does now.',
+    thItem: 'Item', thPromised: 'Proposal', thNow: 'Current state', thStatus: 'Status',
+    statusNames: {done: 'Done', partial: 'Partial', changed: 'Changed', pending: 'Awaiting manual work'},
+    sLsi: 'Latent semantic indexing',
+    sLsiDesc: (docs, terms, k, sv) => `Truncated SVD of the ${docs} × ${terms} TF-IDF matrix, keeping ${k} dimensions. Largest singular values: ${sv}`,
+    sCourse: 'Course unit mapping', sCourseDesc: 'Checked unit by unit against the course materials on iStudy: what the system implements for each unit, and what it leaves out.',
+    thUnit: 'Unit', thWhen: 'Date', thDone: 'Implemented', thWhere: 'Code', thMissing: 'Not implemented',
+    // 後端資料裡的代碼 -> 英文顯示文字
+    labels: {admiring: 'Admiring', sarcastic: 'Sarcastic', critical: 'Critical', objective: 'Objective'},
+    timeline: {'1 天內': 'Within 1 day', '1–7 天': '1–7 days', '7–30 天': '7–30 days', '30 天–1 年': '30 days–1 year', '超過 1 年': 'Over 1 year'},
+    evalNames: {'語言模型': 'Language model', '詞向量稠密檢索': 'Dense (word embeddings)', '混合檢索(BM25 + 詞向量)': 'Hybrid (BM25 + embeddings)',
+                'BM25 + DESM 重排': 'BM25 + DESM rerank', 'BM25 + 熱度加權': 'BM25 + popularity', 'BM25 + 擬相關回饋': 'BM25 + pseudo-relevance feedback'},
+    clfNames: {'線性 SVM': 'Linear SVM', '多數類別基準': 'Majority baseline'},
+  },
+};
+
+function pickLang() {
+  const fromUrl = new URLSearchParams(location.search).get('lang');
+  if (fromUrl === 'zh' || fromUrl === 'en') return fromUrl;
+  try { const saved = localStorage.getItem('lang'); if (saved === 'zh' || saved === 'en') return saved; } catch (err) { /* 沒有儲存空間就用預設 */ }
+  return 'zh';  // 預設中文;網址加 ?lang=en 或按右上角切換,選過之後會記住
+}
+let lang = pickLang();
+// tr(鍵, 參數…):取目前語言的字串;英文缺的鍵退回中文
+const tr = (key, ...args) => { const v = key in I18N[lang] ? I18N[lang][key] : I18N.zh[key]; return typeof v === 'function' ? v(...args) : v; };
+// name(對照表, 代碼):把資料裡的中文代碼換成目前語言的顯示文字,沒有對照就原樣顯示
+const name = (table, key) => (I18N[lang][table] || {})[key] || key;
+const fmt = n => n == null ? '–' : Number(n).toLocaleString(lang === 'en' ? 'en-US' : 'zh-TW');
+
+// attitude:目前的態度篩選('' 表示不篩選),會送進查詢、寫進網址
+const state = {q: '', model: 'bm25', page: 1, popularity: false, expand: false, fast: false, attitude: '', rel: new Set(), nonrel: new Set(), useFeedback: false,
+               last: null, rag: null, stats: null};
+let latest = 0;  // 只採用最後一次送出的查詢結果,避免較慢的舊回應蓋掉新的
+
+function applyStatic() {
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-Hant';
+  document.title = tr('title');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = tr(el.dataset.i18n); });
+  for (const attr of ['placeholder', 'title', 'aria-label']) {
+    document.querySelectorAll(`[data-i18n-${attr}]`).forEach(el => el.setAttribute(attr, tr(el.getAttribute(`data-i18n-${attr}`))));
+  }
+  document.querySelectorAll('[data-lang]').forEach(b => { const on = b.dataset.lang === lang; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('examples').innerHTML = esc(tr('examples')) + EXAMPLES.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+}
+
+function searchParams() {
+  const params = new URLSearchParams({q: state.q, model: state.model, page: state.page, popularity: state.popularity, expand: state.expand, fast: state.fast});
+  if (state.attitude) params.set('attitude', state.attitude);
+  return params;
+}
+
+function syncUrl() {
+  const params = state.q.trim() ? searchParams() : new URLSearchParams();
+  params.set('lang', lang);
+  history.replaceState(null, '', '?' + params);
+}
+
+function setLang(next) {
+  if (next === lang || !I18N[next]) return;
+  lang = next;
+  try { localStorage.setItem('lang', lang); } catch (err) { /* 存不了就只在這次瀏覽有效 */ }
+  applyStatic();
+  syncUrl();
+  $('assist').innerHTML = '';
+  if (state.last) renderSearch(state.last);
+  if (state.rag) renderRag(state.rag);
+  if (state.stats && !$('view-stats').hidden) drawStats(state.stats);
+}
+
+function highlight(text, terms) {
+  let html = esc(text);
+  if (!terms || !terms.length) return html;
+  const pattern = terms.map(w => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean).join('|');
+  if (!pattern) return html;
+  return html.replace(new RegExp(`(${pattern})`, 'gi'), '<mark>$1</mark>');
+}
+
+// 態度標記;滑鼠停在上面會說明標記的來源(人工、語言模型暫代、分類器預測)
+function badges(label) {
+  if (!label || !ATT.includes(label.t)) return '';
+  const how = label.src === 'manual' ? tr('srcManual') : label.src === 'silver' ? tr('srcSilver') : tr('srcModel', Math.round((label.conf || 0) * 100));
+  return `<span class="badge b-${label.t}" title="${esc(how)}">${esc(name('labels', label.t))}</span>`;
+}
+
+function card(doc, terms) {
+  const date = (doc.created_at || '').slice(0, 10);
+  const long = doc.text.length > 220;
+  return `<article class="card" data-id="${esc(doc.id)}">
+    <div class="meta"><b>@${esc(doc.username)}</b><span>${date}</span>${doc.topic ? `<span>${esc(tr('topic'))}${esc(doc.topic)}</span>` : ''}</div>
+    <div class="text${long ? ' clamp' : ''}" lang="zh-Hant">${highlight(doc.text, terms)}</div>
+    ${long ? `<button class="linkish" data-act="more">${esc(tr('showMore'))}</button>` : ''}
+    <div class="foot">${badges(doc.label)}
+      <span>${esc(tr('engagement', fmt(doc.like_count), fmt(doc.reply_count), fmt(doc.repost_count)))}</span>
+      ${doc.score == null ? '' : `<span>${esc(tr('score'))} ${doc.score}</span>`}
+      <span class="right"><button class="fb${state.rel.has(doc.id) ? ' on-rel' : ''}" data-act="rel" title="${esc(tr('relTitle'))}">${esc(tr('rel'))}</button><button class="fb${state.nonrel.has(doc.id) ? ' on-non' : ''}" data-act="nonrel" title="${esc(tr('nonrelTitle'))}">${esc(tr('nonrel'))}</button>
+      <button class="linkish" data-act="similar">${esc(tr('similar'))}</button>
+      ${doc.url ? `<a class="linkish" href="${esc(doc.url)}" target="_blank" rel="noopener">${esc(tr('original'))}</a>` : ''}</span>
+    </div>
+    <div class="similar" hidden></div>
+  </article>`;
+}
+
+// 依態度堆疊的長條;thin 時只畫細條、不附圖例(分群列用)
+function stack(counts, order, thin) {
+  const n = k => Number(counts[k]) || 0, total = order.reduce((s, k) => s + n(k), 0);
+  const bars = order.map(k => `<span style="width:${total ? n(k) / total * 100 : 0}%;background:${COLORS[k]}" title="${esc(name('labels', k))} ${n(k)}"></span>`).join('');
+  if (thin) return `<div class="stack" style="height:6px;margin-top:4px">${bars}</div>`;
+  const legend = order.map(k => `<span><i class="dot" style="background:${COLORS[k]}"></i>${esc(tr('legendItem', name('labels', k), pct(n(k), total), fmt(n(k))))}</span>`).join('');
+  return `<div class="stack">${bars}</div><div class="legend">${legend}</div>`;
+}
+
+// 每日發文量的小長條圖:標出第一天、最後一天和最大值
+function trendChart(trend) {
+  const W = 320, H = 96, T = 14, B = 16, bw = W / trend.length;
+  const max = Math.max(1, ...trend.map(d => Number(d.count) || 0));
+  const bars = trend.map((d, i) => {
+    const h = (Number(d.count) || 0) / max * (H - T - B);
+    return `<rect x="${(i * bw + 0.5).toFixed(1)}" y="${(H - B - h).toFixed(1)}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${h.toFixed(1)}"><title>${esc(d.date)}:${esc(d.count)}</title></rect>`;
+  }).join('');
+  return `<svg class="trend" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(tr('trendAria'))}">
+    <line x1="0" y1="${H - B}" x2="${W}" y2="${H - B}" stroke="var(--line)"/><line x1="0" y1="${T}" x2="${W}" y2="${T}" stroke="var(--line)" stroke-dasharray="2 3"/>${bars}
+    <text x="0" y="${T - 4}">${esc(tr('trendMax', fmt(max)))}</text>
+    <text x="0" y="${H - 3}">${esc(trend[0].date)}</text><text x="${W}" y="${H - 3}" text-anchor="end">${esc(trend[trend.length - 1].date)}</text></svg>`;
+}
+
+// 態度篩選鈕:全部 + 四類(附這批結果裡的篇數);目前選的那顆加上 on
+function filterChips(counts) {
+  const chip = (code, text) => `<button class="chip${state.attitude === code ? ' on' : ''}" data-att="${code}" aria-pressed="${state.attitude === code}">${esc(text)}</button>`;
+  return `<p class="note" style="margin-top:8px">${esc(tr('aFilterNote'))}</p><div class="filters">${chip('', tr('fAll'))}${ATT.map(k => chip(k, tr('fChip', name('labels', k), fmt(counts[k] || 0)))).join('')}</div>`;
+}
+
+function rows(items, nameKey, max, table) {
+  const top = Math.max(1, ...items.map(i => i.count));
+  return items.slice(0, max || items.length).map(i =>
+    `<div class="row"><span class="name">${esc(table ? name(table, i[nameKey]) : i[nameKey])}</span><span class="bar"><i style="width:${i.count / top * 100}%"></i></span><span class="num">${fmt(i.count)}</span></div>`).join('');
+}
+
+function renderAnalysis(a, total) {
+  if (!a) { $('analysis').innerHTML = ''; return; }
+  const scope = total > a.n ? tr('scopeTop', a.n, fmt(total)) : tr('scopeAll', a.n);
+  let html = `<div class="panel"><h2>${esc(tr('aTitle'))}</h2><p class="note">${esc(scope)}</p>`;
+  // 分析是在態度篩選之前算的,所以這裡看得到整批結果的分布,再點進其中一類
+  if (a.has_labels && a.attitude) {
+    html += `<h3>${esc(tr('aAttitude'))}</h3>${stack(a.attitude, ATT)}${filterChips(a.attitude)}`;
+    const byAtt = a.terms_by_attitude;
+    if (byAtt) html += `<h3>${esc(tr('aAttTerms'))}</h3><p class="note">${esc(tr('aAttTermsNote'))}</p>` + ATT.map(k => {
+      const terms = byAtt[k] || [];
+      return `<div class="attterms"><span class="badge b-${k}">${esc(name('labels', k))}</span>${terms.length
+        ? terms.map(w => `<button class="chip" data-add="${esc(w)}">${esc(w)}</button>`).join('') : `<span class="note">${esc(tr('aAttTermsNone'))}</span>`}</div>`;
+    }).join('');
+  } else {
+    html += `<p class="note">${esc(tr('aNoLabels'))}</p>`;
+  }
+  if (a.trend && a.trend.length) {
+    html += `<h3>${esc(tr('aTrend'))}</h3>${trendChart(a.trend)}<p class="note">${esc(tr('trendNote', a.trend[0].date, a.trend[a.trend.length - 1].date))}`;
+    if (a.trend_older) html += ` ${esc(tr('trendOlder', fmt(a.trend_older)))}`;
+    html += `</p>`;
+  }
+  if (a.clusters && a.clusters.length) {
+    html += `<h3>${esc(tr('aClusters'))}</h3>` + a.clusters.map(c =>
+      `<div class="cluster">${c.terms.map(w => `<button class="chip" data-add="${esc(w)}">${esc(w)}</button>`).join(' ')} <span class="note">${esc(tr('nPosts', c.size))}</span>${c.attitude ? stack(c.attitude, ATT, true) : ''}</div>`).join('');
+  }
+  if (a.top_terms.length) html += `<h3>${esc(tr('aTerms'))}</h3><div>${a.top_terms.map(w => `<button class="chip" data-add="${esc(w.term)}" style="margin:2px 2px 2px 0">${esc(w.term)}</button>`).join('')}</div>`;
+  html += `<h3>${esc(tr('aTimeline'))}</h3>${rows(a.timeline, 'label', 0, 'timeline')}`;
+  if (a.topics.length) html += `<h3>${esc(tr('aTopics'))}</h3>${rows(a.topics, 'topic', 6)}`;
+  html += `<h3>${esc(tr('aEngagement'))}</h3><p class="note">${esc(tr('medians', fmt(a.likes_median), fmt(a.replies_median)))}</p></div>`;
+  $('analysis').innerHTML = html;
+}
+
+function renderSearch(data) {
+  const sep = esc(tr('sep'));
+  let status = esc(tr('found', fmt(data.total), (data.seconds * 1000).toFixed(0)));
+  if (data.boolean) status += esc(tr('isBoolean'));
+  if (data.fast) status += esc(tr('fastScored', fmt(data.scored)));
+  if (data.attitude) status += `<br>${esc(tr('filtered', name('labels', data.attitude), fmt(data.total), fmt(data.total_all ?? data.total)))} <a data-att="">${esc(tr('clearFilter'))}</a>`;
+  if (data.tags && data.tags.length) status += `<br>${esc(tr('tagFilter'))}${data.tags.map(t => `<span class="chip on">#${esc(t)}</span>`).join(' ')}`;
+  if (data.emoji && data.emoji.length) status += `<br>${esc(tr('emojiFilter'))}${data.emoji.map(e => `<span class="chip on">${esc(e)}</span>`).join(' ')}`;
+  if (data.phrases && data.phrases.length) status += `<br>${esc(tr('asPhrase', data.phrases.join(tr('sep'))))}`;
+  if (data.suggestion) status += `<br>${esc(tr('didYouMean'))}<a data-q="${esc(data.suggestion)}">${esc(data.suggestion)}</a>`;
+  if (data.compounds && data.compounds.length) status += `<br>${esc(tr('alsoCompounds'))}${data.compounds.map(esc).join(sep)}`;
+  if (data.note) status += `<br>${esc(name('notes', data.note))}`;
+  if (data.expansion && data.expansion.length) status += `<br>${esc(tr(data.feedback ? 'expFeedback' : 'expPrf'))}${data.expansion.map(esc).join(sep)}`;
+  if (data.related && data.related.length) status += `<br>${esc(tr('relatedTerms'))}${data.related.map(w => `<button class="chip" data-add="${esc(w)}">${esc(w)}</button>`).join(' ')}`;
+  $('status').innerHTML = status;
+  if (!data.results.length) {
+    $('results').innerHTML = `<div class="empty">${esc(tr('noResults'))}</div>`;
+  } else {
+    const pages = Math.ceil(data.total / data.size);
+    $('results').innerHTML = '<div id="fbbar"></div>' + data.results.map(d => card(d, data.highlight)).join('') +
+      `<div class="pager"><button id="prev" ${data.page <= 1 ? 'disabled' : ''}>${esc(tr('prev'))}</button><span>${esc(tr('pageOf', data.page, pages))}</span><button id="next" ${data.page >= pages ? 'disabled' : ''}>${esc(tr('next'))}</button></div>`;
+  }
+  renderAnalysis(data.analysis, data.total_all ?? data.total);  // 分析涵蓋篩選前的結果
+  renderFeedbackBar();
+}
+
+async function run() {
+  if (!state.q.trim()) return;
+  syncUrl();
+  const params = searchParams();
+  if (state.useFeedback) { params.set('rel', [...state.rel].join(',')); params.set('nonrel', [...state.nonrel].join(',')); }
+  $('status').textContent = tr('searching');
+  const ticket = ++latest;
+  let data;
+  try {
+    const res = await fetch('/api/search?' + params);
+    if (!res.ok) throw new Error(res.status);
+    data = await res.json();
+  } catch (err) {
+    if (ticket === latest) $('status').textContent = tr('searchFailed');
+    return;
+  }
+  if (ticket !== latest) return;
+  state.last = data;
+  renderSearch(data);
+}
+
+function renderFeedbackBar() {
+  const bar = $('fbbar');
+  if (!bar) return;
+  const n = state.rel.size, m = state.nonrel.size;
+  if (!n && !m) { bar.innerHTML = ''; return; }
+  const sparse = SPARSE.includes(state.model);
+  const action = !sparse ? `<span class="note">${esc(tr('fbSparseOnly'))}</span>`
+    : n ? `<button class="linkish" data-act="refeed">${esc(tr('fbRerank'))}</button>` : `<span class="note">${esc(tr('fbNeedOne'))}</span>`;
+  bar.innerHTML = `<div class="fbbar"><span>${esc(tr('fbMarked', n, m))}${state.useFeedback ? esc(tr('fbApplied')) : ''}</span>
+    ${action} <button class="linkish" data-act="clearfb">${esc(tr('fbClear'))}</button></div>`;
+}
+
+function mark(article, kind) {
+  const id = article.dataset.id, mine = kind === 'rel' ? state.rel : state.nonrel, other = kind === 'rel' ? state.nonrel : state.rel;
+  if (mine.has(id)) mine.delete(id); else { mine.add(id); other.delete(id); }
+  article.querySelector('[data-act=rel]').className = 'fb' + (state.rel.has(id) ? ' on-rel' : '');
+  article.querySelector('[data-act=nonrel]').className = 'fb' + (state.nonrel.has(id) ? ' on-non' : '');
+  renderFeedbackBar();
+}
+
+function submit(q) {
+  if (q != null) $('q').value = q;
+  if ($('q').value !== state.q) { state.rel.clear(); state.nonrel.clear(); state.rag = null; $('rag').innerHTML = ''; state.attitude = ''; }  // 換了查詢,舊的回饋、回答與態度篩選不再適用
+  state.q = $('q').value; state.model = $('model').value; state.page = 1; state.useFeedback = false;
+  state.popularity = $('popularity').checked; state.expand = $('expand').checked; state.fast = $('fast').checked;
+  $('assist').innerHTML = '';
+  run();
+}
+
+// ---------------------------------------------------------------- 查詢建議
+let assistTimer = 0, assistTicket = 0;
+function assist() {
+  clearTimeout(assistTimer);
+  assistTimer = setTimeout(async () => {
+    const text = $('q').value, ticket = ++assistTicket;
+    if (!text.trim() || /["()*]/.test(text)) { $('assist').innerHTML = ''; return; }
+    let data;
+    try { data = await (await fetch('/api/complete?' + new URLSearchParams({q: text}))).json(); } catch (err) { return; }
+    if (ticket !== assistTicket || $('q').value !== text) return;
+    const done = data.completions.map(w => `<button class="chip" data-complete="${esc(w)}" data-last="${esc(data.last)}">${esc(w)}</button>`).join(' ');
+    const next = data.next.map(w => `<button class="chip" data-append="${esc(w)}">${esc(w)}</button>`).join(' ');
+    $('assist').innerHTML = (done ? `${esc(tr('complete'))}${done}` : '') + (next ? ` <span>${esc(tr('followedBy'))}${next}</span>` : '');
+  }, 160);
+}
+
+// ---------------------------------------------------------------- RAG
+function renderRag(data) {
+  const cited = new Set(data.cited);
+  const title = `<b>${esc(tr('ragTitle'))}</b>`;
+  const sources = `<ol lang="zh-Hant">${data.passages.map(p => `<li class="${cited.has(p.n) ? 'cited' : ''}">@${esc(p.username)}:${esc(p.text.slice(0, 90))}${p.text.length > 90 ? '…' : ''}${p.url ? ` <a class="linkish" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(tr('original'))}</a>` : ''}</li>`).join('')}</ol>`;
+  const prompt = `<details><summary>${esc(tr('ragPrompt'))}</summary><pre>${esc(data.prompt)}</pre></details>`;
+  let html;
+  if (!data.passages.length) {
+    html = `${title}<p class="note">${esc(tr('ragNoPassages'))}</p>`;
+  } else if (data.answer) {
+    const body = esc(data.answer).replace(/\[([\d\s,、]+)\]/g, '<span class="cite">[$1]</span>');
+    html = `${title} <span class="note">${esc(tr('ragMeta', data.model, data.passages.length))}</span><div class="answer">${body}</div>${sources}`;
+    if (data.baseline) html += `<details><summary>${esc(tr('ragBaseline'))}</summary><pre>${esc(data.baseline)}</pre></details>`;
+    html += prompt;
+  } else {
+    const why = data.error === 'no_llm' ? tr('ragNoLlm') : tr('ragLlmFailed', data.error);
+    html = `${title}<p class="note">${esc(why)}</p>${sources}${prompt}`;
+  }
+  $('rag').innerHTML = `<div class="card rag">${html}</div>`;
+}
+
+async function ask() {
+  const q = $('q').value.trim();
+  if (!q) return;
+  if (q !== state.q) submit();
+  state.rag = null;
+  $('rag').innerHTML = `<div class="card rag">${esc(tr('ragLoading'))}</div>`;
+  let data;
+  try { data = await (await fetch('/api/rag?' + new URLSearchParams({q, compare: true, lang}))).json(); }
+  catch (err) { $('rag').innerHTML = `<div class="card rag">${esc(tr('ragFailed'))}</div>`; return; }
+  if ($('q').value.trim() !== q) return;  // 等回答的時候使用者已經換了查詢
+  state.rag = data;
+  renderRag(data);
+}
+
+async function showSimilar(article) {
+  const box = article.querySelector('.similar');
+  if (!box.hidden) { box.hidden = true; return; }
+  box.hidden = false; box.textContent = tr('simLoading');
+  const res = await fetch('/api/similar/' + encodeURIComponent(article.dataset.id));
+  if (!res.ok) { box.textContent = tr('simNone'); return; }
+  const data = await res.json();
+  const list = (title, docs) => docs.length ? `<b>${esc(title)}</b><ul>${docs.map(d =>
+    `<li>${badges(d.label)} ${esc(d.text.slice(0, 70))}${d.text.length > 70 ? '…' : ''} <span class="note">@${esc(d.username)} · ${esc(tr('simScore'))} ${d.score}</span></li>`).join('')}</ul>` : '';
+  box.innerHTML = list(tr('simTerms'), data.by_terms) + list(tr('simLsi'), data.by_lsi) || esc(tr('simNone'));
+}
+
+document.addEventListener('click', e => {
+  const el = e.target;
+  if (el.dataset.lang) setLang(el.dataset.lang);
+  else if ('att' in el.dataset) { state.attitude = el.dataset.att; state.page = 1; run(); }  // 態度篩選,從第 1 頁重查
+  else if (el.dataset.q) submit(el.dataset.q);
+  else if (el.dataset.add) submit(($('q').value + ' ' + el.dataset.add).trim());
+  else if (el.dataset.complete) { const v = $('q').value, last = el.dataset.last; $('q').value = (v.toLowerCase().endsWith(last) ? v.slice(0, v.length - last.length) : v + ' ') + el.dataset.complete + ' '; $('q').focus(); assist(); }
+  else if (el.dataset.append) { $('q').value = $('q').value.trimEnd() + ' ' + el.dataset.append + ' '; $('q').focus(); assist(); }
+  else if (el.dataset.act === 'rel' || el.dataset.act === 'nonrel') mark(el.closest('article'), el.dataset.act);
+  else if (el.dataset.act === 'refeed') { state.useFeedback = true; state.page = 1; run(); }
+  else if (el.dataset.act === 'clearfb') { const had = state.useFeedback; state.rel.clear(); state.nonrel.clear(); state.useFeedback = false; if (had) run(); else { document.querySelectorAll('.fb').forEach(b => b.className = 'fb'); renderFeedbackBar(); } }
+  else if (el.dataset.act === 'similar') showSimilar(el.closest('article'));
+  else if (el.dataset.act === 'more') { el.previousElementSibling.classList.remove('clamp'); el.remove(); }
+  else if (el.id === 'prev') { state.page--; run(); scrollTo(0, 0); }
+  else if (el.id === 'next') { state.page++; run(); scrollTo(0, 0); }
+});
+$('form').addEventListener('submit', e => { e.preventDefault(); submit(); });
+['model', 'popularity', 'expand', 'fast'].forEach(id => $(id).addEventListener('change', () => { if ($('q').value.trim()) submit(); }));
+$('q').addEventListener('input', assist);
+$('ask').addEventListener('click', ask);
+
+// ---------------------------------------------------------------- 系統資訊
+function plot(points, {logx, logy, xlabel, ylabel}) {
+  const W = 380, H = 220, L = 46, B = 30, T = 10, R = 12;
+  const fx = v => logx ? Math.log10(v) : v, fy = v => logy ? Math.log10(v) : v;
+  const xs = points.map(p => fx(p[0])), ys = points.map(p => fy(p[1]));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = logy ? Math.min(...ys) : 0, y1 = Math.max(...ys);
+  const px = v => L + (v - x0) / ((x1 - x0) || 1) * (W - L - R), py = v => H - B - (v - y0) / ((y1 - y0) || 1) * (H - B - T);
+  const d = points.map((p, i) => `${i ? 'L' : 'M'}${px(fx(p[0])).toFixed(1)} ${py(fy(p[1])).toFixed(1)}`).join(' ');
+  const tick = v => v >= 1000 ? Math.round(v / 1000) + 'k' : Math.round(v);
+  const raw = (v, log) => log ? Math.pow(10, v) : v;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(tr('versus', xlabel, ylabel))}">
+    <line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="var(--line)"/><line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="var(--line)"/>
+    <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.8"/>
+    <text x="${L}" y="${H - 12}">${tick(raw(x0, logx))}</text><text x="${W - R}" y="${H - 12}" text-anchor="end">${tick(raw(x1, logx))}</text>
+    <text x="${L - 6}" y="${H - B}" text-anchor="end">${tick(raw(y0, logy))}</text><text x="${L - 6}" y="${T + 8}" text-anchor="end">${tick(raw(y1, logy))}</text>
+    <text x="${(W + L) / 2}" y="${H - 2}" text-anchor="middle">${esc(xlabel)}</text></svg>`;
+}
+
+function table(head, body, bestCols) {
+  const best = {};
+  (bestCols || []).forEach(c => best[c] = Math.max(...body.map(r => typeof r[c] === 'number' ? r[c] : -Infinity)));
+  const cell = (v, c) => typeof v === 'number' ? `<td class="${best[c] === v ? 'best' : ''}">${v.toFixed(3)}</td>` : `<td>${esc(v)}</td>`;
+  return `<table><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr>${body.map(r => `<tr>${r.map(cell).join('')}</tr>`).join('')}</table>`;
+}
+
+const LINE_COLORS = ['#0072B2', '#E69F00', '#009E73', '#D55E00', '#CC79A7', '#56B4E9', '#8b8982'];
+function prCurves(series) {
+  const W = 420, H = 250, L = 40, B = 34, T = 10, R = 12;
+  const px = r => L + r * (W - L - R), py = p => H - B - p * (H - B - T);
+  const lines = series.map((s, i) => `<path d="${s.points.map((p, j) => `${j ? 'L' : 'M'}${px(j / 10).toFixed(1)} ${py(p).toFixed(1)}`).join(' ')}" fill="none" stroke="${LINE_COLORS[i % LINE_COLORS.length]}" stroke-width="1.8"><title>${esc(s.name)}</title></path>`).join('');
+  const grid = [0, 0.5, 1].map(v => `<line x1="${L}" y1="${py(v)}" x2="${W - R}" y2="${py(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${py(v) + 4}" text-anchor="end">${v}</text><text x="${px(v)}" y="${H - B + 14}" text-anchor="middle">${v}</text>`).join('');
+  const legend = series.map((s, i) => `<span><i class="dot" style="background:${LINE_COLORS[i % LINE_COLORS.length]}"></i>${esc(s.name)}</span>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(tr('prAria'))}">${grid}${lines}
+    <text x="${(W + L) / 2}" y="${H - 4}" text-anchor="middle">${esc(tr('xRecall'))}</text><text x="12" y="${T + 4}">${esc(tr('yPrecision'))}</text></svg><div class="legend">${legend}</div>`;
+}
+
+const metricBox = (k, v) => `<div class="metric"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`;
+
+// 混淆矩陣(列:參考答案,欄:預測)
+function confusion(m, who) {
+  if (!m || !m.confusion || !m.classes) return '';
+  const lab = k => esc(name('labels', k));
+  return `<div><p class="note">${esc(tr('confusionNote', who))}</p><table><tr><th></th>${m.classes.map(c => `<th>${lab(c)}</th>`).join('')}</tr>
+    ${m.confusion.map((r, i) => `<tr><td>${lab(m.classes[i])}</td>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+}
+
+// 態度分類:參考答案的來源、模型比較(含語言模型零樣本)、各類別指標、混淆矩陣、代表特徵、錯誤例子、全語料分布、標註進度。
+// 後端可能是舊版:缺的欄位就跳過那一段,不要整頁壞掉。
+function attitudeSection(s) {
+  const c = s.classifier && s.classifier.cv ? s.classifier : null;  // 舊格式(axes)沒有 cv
+  const corpusAtt = s.corpus && s.corpus.attitude, ann = s.annotation;
+  if (!c && !corpusAtt && !ann) return '';
+  const h = key => esc(tr(key)), sep = tr('sep'), lab = k => esc(name('labels', k)), clf = n => name('clfNames', n);
+  const four = m => [m.accuracy, m.macro_precision, m.macro_recall, m.macro_f1];
+  let html = `<section><h2>${h('sAtt')}</h2>`;
+  if (c) {
+    const dist = ATT.map(k => `${name('labels', k)} ${fmt((c.distribution || {})[k] || 0)}`).join(sep);
+    const ref = c.gold_source === 'manual' ? tr('attRefManual', fmt(c.n_manual), fmt(c.min_manual)) : tr('attRefSilver', fmt(c.n_silver), fmt(c.n_manual), fmt(c.min_manual));
+    html += `<p>${esc([ref, tr('attDist', dist), c.best ? tr('attCv', clf(c.best)) : ''].filter(Boolean).join(lang === 'en' ? ' ' : ''))}</p>`;
+    // 模型比較:監督式模型(交叉驗證)、語言模型零樣本、同一批貼文上的 Naive Bayes
+    const llm = c.llm && c.llm.metrics ? c.llm : null;
+    const body = Object.keys(c.cv).map(n => [clf(n), ...four(c.cv[n])]);
+    if (llm) body.push([tr('llmRow', llm.model, fmt(llm.n)), ...four(llm.metrics)]);
+    const partial = !!(llm && c.n_gold && llm.n < c.n_gold);   // 語言模型只標了一部分,才需要另外列同一批貼文上的 Naive Bayes
+    if (partial && c.nb_same_subset) body.push([tr('nbSubsetRow', fmt(llm.n)), ...four(c.nb_same_subset)]);
+    html += table([tr('thModel'), tr('thAccuracy'), 'Macro-P', 'Macro-R', 'Macro-F1'], body, [1, 2, 3, 4]);
+    html += `<p class="note" style="margin-top:6px">${esc(llm ? (partial ? tr('llmNote', fmt(llm.n)) : tr('llmFullNote')) : tr('llmMissing'))}</p>`;
+    // 各類別指標:有語言模型時用同一批貼文上的 Naive Bayes,才是公平的對照
+    const same = !!(llm && c.nb_same_subset), nb = same ? c.nb_same_subset : c.cv['Naive Bayes'], nbName = tr(same ? 'nbOnSubset' : 'nbCv');
+    const prf = (m, k) => { const x = m && m.per_class && m.per_class[k]; return x ? [x.precision, x.recall, x.f1] : ['–', '–', '–']; };
+    if (nb && nb.per_class) {
+      const head = [tr('thClass'), tr('thSupport'), ...['P', 'R', 'F1'].map(x => `${tr('colNb')} ${x}`), ...(llm ? ['P', 'R', 'F1'].map(x => `${tr('colLlm')} ${x}`) : [])];
+      const rowsPc = ATT.map(k => [name('labels', k), fmt((nb.per_class[k] || {}).support ?? 0), ...prf(nb, k), ...(llm ? prf(llm.metrics, k) : [])]);
+      html += `<h3>${h('attPerClass')}</h3><p class="note">${esc(tr('pcNote', nbName, llm ? tr('llmShort') : ''))}</p>${table(head, rowsPc)}`;
+      html += `<div class="two" style="margin-top:12px">${confusion(nb, nbName)}${llm ? confusion(llm.metrics, tr('llmShort')) : ''}</div>`;
+    }
+    const tf = c.top_features || {};
+    if (Object.keys(tf).length) html += `<h3>${h('featuresNote')}</h3>${ATT.filter(k => tf[k] && tf[k].length).map(k =>
+      `<p style="margin:4px 0;font-size:13.5px"><span class="badge b-${k}">${lab(k)}</span> <span lang="zh-Hant">${tf[k].map(esc).join(esc(sep))}</span></p>`).join('')}`;
+    if (c.errors && c.errors.length) {
+      const l = k => k ? lab(k) : '–';
+      html += `<h3>${h('attErrors')}</h3><p class="note">${h('attErrorsDesc')}</p><table><tr><th class="wrap">${h('thText')}</th><th class="wrap">${h('thGold')}</th><th class="wrap">${h('thNb')}</th><th class="wrap">${h('thLlm')}</th></tr>
+        ${c.errors.map(e => { const t = String(e.text || ''); return `<tr><td class="wrap" lang="zh-Hant">${esc(t.slice(0, 90))}${t.length > 90 ? '…' : ''}</td><td class="wrap">${l(e.gold)}</td><td class="wrap">${l(e.nb)}</td><td class="wrap">${l(e.llm)}</td></tr>`; }).join('')}</table>`;
+    }
+  }
+  if (corpusAtt) {
+    const src = s.corpus.label_sources;
+    html += `<h3>${h('attCorpus')}</h3><div class="card">${stack(corpusAtt, ATT)}</div>`;
+    if (src) html += `<p>${esc(tr('attSources', fmt(src.manual || 0), fmt(src.silver || 0), fmt(src.model || 0)))}</p>`;
+  }
+  if (ann) {
+    const pr = x => x ? tr('progress', fmt(x.done), fmt(x.total)) : '–';
+    html += `<h3>${h('annotTitle')}</h3><div class="grid">${metricBox(tr('annotAtt'), pr(ann.attitude))}${metricBox(tr('annotRel'), pr(ann.relevance))}</div>
+      <p style="margin-top:8px"><a class="linkish" href="/annotate">${h('annotLink')}</a></p>`;
+  }
+  return html + `</section>`;
+}
+
+// hashtag 與表情符號:欄位統計與最常見的項目
+function fieldsSection(f) {
+  if (!f) return '';
+  const ht = f.hashtags || {}, em = f.emoji || {}, sep = esc(tr('sep'));
+  let html = `<section><h2>${esc(tr('sFields'))}</h2><p>${esc(tr('sFieldsDesc'))}</p><div class="grid">${metricBox(tr('mTags'), fmt(ht.n_tags))}${metricBox(tr('mTagPosts'), fmt(ht.n_posts))}${metricBox(tr('mEmoji'), fmt(em.n_emoji))}${metricBox(tr('mEmojiPosts'), fmt(em.n_posts))}${f.userdict != null ? metricBox(tr('mUserdict'), fmt(f.userdict)) : ''}</div>`;
+  if (ht.top && ht.top.length) html += `<p style="margin-top:10px">${esc(tr('topTags'))}<span lang="zh-Hant">${ht.top.map(x => esc(tr('termCount', '#' + x.tag, fmt(x.count)))).join(sep)}</span></p>`;
+  if (em.top && em.top.length) html += `<p>${esc(tr('topEmoji'))}${em.top.map(x => esc(tr('termCount', x.emoji, fmt(x.count)))).join(sep)}</p>`;
+  return html + `</section>`;
+}
+
+function drawStats(s) {
+  const ix = s.index, kb = b => (b / 1024).toFixed(0) + ' KB', sep = esc(tr('sep'));
+  const h = key => esc(tr(key));
+  const metric = (k, v) => `<div class="metric"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`;
+  const pair = (k, v) => `<tr><td>${h(k)}</td><td>${esc(v)}</td></tr>`;
+  let html = `<section><h2>${h('sCorpus')}</h2><p>${esc(tr('sCorpusDesc', s.corpus.date_from, s.corpus.date_to, ix.n_blocks, fmt(ix.block_size)))}</p>
+    <div class="grid">${metric(tr('mDocs'), fmt(ix.n_docs))}${metric(tr('mTerms'), fmt(ix.n_terms))}${metric(tr('mPostings'), fmt(ix.n_postings))}${metric(tr('mTokens'), fmt(ix.total_tokens))}${metric(tr('mAvgdl'), tr('tokensUnit', ix.avgdl))}${metric(tr('mKgrams'), fmt(ix.n_kgrams))}${metric(tr('mRaw'), kb(ix.bytes_uncompressed))}${metric(tr('mVb', Math.round(ix.bytes_compressed / ix.bytes_uncompressed * 100)), kb(ix.bytes_compressed))}</div></section>`;
+  html += `<section><h2>${h('sZipf')}</h2><p>${h('sZipfDesc')}</p><div class="two">
+    <div class="card">${plot(ix.zipf, {logx: true, logy: true, xlabel: tr('xRank'), ylabel: tr('yFreq')})}</div>
+    <div class="card">${plot(ix.heaps, {xlabel: tr('xTokens'), ylabel: tr('yVocab')})}</div></div>
+    <p style="margin-top:10px">${h('topContent')}<span lang="zh-Hant">${ix.top_terms.map(w => esc(tr('termCount', w.term, fmt(w.cf)))).join(sep)}</span></p></section>`;
+  if (ix.bytes_gamma && ix.dictionary_bytes) {
+    const d = ix.dictionary_bytes, raw = ix.bytes_uncompressed, share = (b, base) => tr('withPct', kb(b), Math.round(b / base * 100));
+    html += `<section><h2>${h('sCompress')}</h2><p>${h('sCompressDesc')}</p><div class="two">
+      <table><tr><th>${h('thPostings')}</th><th>${h('thSize')}</th></tr>${pair('cFixedInt', kb(raw))}${pair('cVb', share(ix.bytes_compressed, raw))}${pair('cGamma', share(ix.bytes_gamma, raw))}</table>
+      <table><tr><th>${h('thDict')}</th><th>${h('thSize')}</th></tr>${pair('cFixed', kb(d.fixed))}${pair('cString', share(d.string, d.fixed))}${pair('cBlocked', share(d.blocked, d.fixed))}${pair('cFront', share(d.front, d.fixed))}</table></div></section>`;
+  }
+  if (ix.skips) {
+    const sk = ix.skips, cut = x => tr('cut', fmt(x.plain), fmt(x.skips), ((1 - x.skips / x.plain) * 100).toFixed(1));
+    html += `<section><h2>${h('sSpeed')}</h2><p>${h('sSpeedDesc')}</p>
+      <div class="grid">${metric(tr('mCommon'), cut(sk.common))}${metric(tr('mMixed'), cut(sk.mixed))}</div>`;
+    const ch = s.evaluation && s.evaluation.champion;
+    if (ch) html += `<p style="margin-top:10px">${esc(tr('champDesc', ix.champion_r, Math.round(ch.scored_fast), Math.round(ch.scored_full), Math.round(ch['overlap@10'] * 100)))}</p>`;
+    html += `</section>`;
+  }
+  if (s.evaluation) {
+    const ev = s.evaluation, names = Object.keys(ev.models), shown = n => name('evalNames', n);
+    html += `<section><h2>${h('sEval')}</h2><p>${esc(tr('sEvalDesc', ev.n_queries, fmt(ev.n_judged), fmt(ev.n_relevant)))}</p>
+      ${table([tr('thSetting'), 'P@10', 'MAP', 'NDCG@10', 'R-precision'], names.map(n => [shown(n), ev.models[n]['P@10'], ev.models[n]['MAP'], ev.models[n]['NDCG@10'], ev.models[n]['R-prec']]), [1, 2, 3, 4])}`;
+    const base = names.filter(n => !n.startsWith('BM25 +') && ev.models[n].interp11);
+    if (base.length) html += `<div class="two" style="margin-top:12px"><div class="card">${prCurves(base.map(n => ({name: shown(n), points: ev.models[n].interp11})))}</div>
+      <div><p>${h('prDesc')}</p>
+      ${ev.kappa ? `<p>${esc(tr('kappaDesc', fmt(ev.kappa.n), (ev.kappa.agree * 100).toFixed(0), ev.kappa.kappa.toFixed(2)))}</p>` : ''}</div></div>`;
+    html += `</section>`;
+  }
+  if (s.ngram) {
+    const pp = Object.entries(s.ngram.perplexity), low = Math.min(...pp.map(e => e[1]));
+    html += `<section><h2>${h('sNgram')}</h2><p>${esc(tr('sNgramDesc', fmt(s.ngram.n_train), fmt(s.ngram.n_test)))}</p>
+      <table><tr><th>${h('thModel')}</th><th>${h('thPerplexity')}</th></tr>${pp.map(([k, v]) => `<tr><td>${esc(tr('ppName', k))}</td><td class="${v === low ? 'best' : ''}">${fmt(Math.round(v))}</td></tr>`).join('')}</table></section>`;
+  }
+  if (s.embeddings) {
+    html += `<section><h2>${h('sEmb')}</h2><p>${esc(tr('sEmbDesc', fmt(s.embeddings.n_terms), s.embeddings.dim))}</p>
+      <table><tr><th class="wrap">${h('thTerm')}</th><th class="wrap">${h('thNearest')}</th></tr>${s.embeddings.samples.map(x => `<tr lang="zh-Hant"><td>${esc(x.term)}</td><td class="wrap">${x.neighbors.map(esc).join(sep)}</td></tr>`).join('')}</table>
+      <p style="margin-top:10px">${esc(s.llm ? tr('llmOn', s.llm) : tr('llmOff'))}</p></section>`;
+  }
+  html += attitudeSection(s);
+  html += fieldsSection(s.fields);
+  if (s.lsi) html += `<section><h2>${h('sLsi')}</h2><p>${esc(tr('sLsiDesc', fmt(ix.n_docs), fmt(s.lsi.n_terms), s.lsi.k, s.lsi.singular.join(tr('sep'))))}</p></section>`;
+  const f = (c, key) => esc((lang === 'en' ? c[key + '_en'] : c[key]) || '–');
+  if (Array.isArray(s.proposal) && s.proposal.length) {
+    html += `<section><h2>${h('sProposal')}</h2><p>${h('sProposalDesc')}</p>
+      <table><tr><th class="wrap">${h('thItem')}</th><th class="wrap">${h('thPromised')}</th><th class="wrap">${h('thNow')}</th><th class="wrap">${h('thStatus')}</th></tr>
+      ${s.proposal.map(p => `<tr><td class="wrap">${f(p, 'item')}</td><td class="wrap">${f(p, 'promised')}</td><td class="wrap">${f(p, 'now')}</td><td class="wrap"><span class="badge st-${esc(p.status)}">${esc(name('statusNames', p.status))}</span></td></tr>`).join('')}</table></section>`;
+  }
+  if (s.course) {
+    html += `<section><h2>${h('sCourse')}</h2><p>${h('sCourseDesc')}</p>
+      <table><tr><th class="wrap">${h('thUnit')}</th><th class="wrap">${h('thWhen')}</th><th class="wrap">${h('thDone')}</th><th class="wrap">${h('thWhere')}</th><th class="wrap">${h('thMissing')}</th></tr>
+      ${s.course.map(c => `<tr><td class="wrap">${f(c, 'unit')}</td><td class="wrap">${f(c, 'when')}</td><td class="wrap">${f(c, 'done')}</td><td class="wrap">${esc(c.where.split('、').join(tr('sep')))}</td><td class="wrap miss">${f(c, 'missing')}</td></tr>`).join('')}</table></section>`;
+  }
+  $('view-stats').innerHTML = html;
+}
+
+async function renderStats() {
+  if (state.stats) drawStats(state.stats); else $('view-stats').innerHTML = `<div class="empty">${esc(tr('loading'))}</div>`;
+  state.stats = await (await fetch('/api/stats')).json();
+  drawStats(state.stats);
+}
+
+function show(tab) {
+  $('view-search').hidden = tab !== 'search'; $('view-stats').hidden = tab !== 'stats';
+  $('tab-search').classList.toggle('on', tab === 'search'); $('tab-stats').classList.toggle('on', tab === 'stats');
+  if (tab === 'stats') renderStats();
+}
+$('tab-search').addEventListener('click', () => show('search'));
+$('tab-stats').addEventListener('click', () => show('stats'));
+
+// 兩種語言的鍵要對得上;缺了就在主控台提醒(畫面會退回中文)
+const missingKeys = Object.keys(I18N.zh).filter(k => !(k in I18N.en));
+if (missingKeys.length) console.warn('I18N.en 缺少:', missingKeys.join(', '));
+
+applyStatic();
+const init = new URLSearchParams(location.search);
+if (init.get('q')) {
+  $('q').value = init.get('q'); $('model').value = init.get('model') || 'bm25';
+  $('popularity').checked = init.get('popularity') === 'true'; $('expand').checked = init.get('expand') === 'true';
+  $('fast').checked = init.get('fast') === 'true';
+  state.q = $('q').value; state.model = $('model').value;
+  state.popularity = $('popularity').checked; state.expand = $('expand').checked; state.fast = $('fast').checked;
+  state.page = Math.max(1, Number(init.get('page')) || 1);
+  state.attitude = ATT.includes(init.get('attitude')) ? init.get('attitude') : '';
+  run();
+}
+</script>
+</body>
+</html>
